@@ -1,0 +1,38 @@
+name: Time-of-day GIF
+
+on:
+  schedule:
+    - cron: "5 * * * *"  # hourly; the README only changes when the Barcelona time slot changes
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  swap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point README at the GIF for the current Barcelona time
+        run: |
+          python3 - <<'PY'
+          import datetime, pathlib, re, zoneinfo
+          h = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Madrid")).hour
+          name = "day" if 8 <= h < 17 else "sunset" if 17 <= h < 19 else "dusk" if 19 <= h < 21 else "night"
+          readme = pathlib.Path("README.md")
+          text = readme.read_text()
+          new = re.sub(r"assets/cozy_coding_\w+\.gif", f"assets/cozy_coding_{name}.gif", text)
+          if new == text and f"cozy_coding_{name}.gif" not in text:
+              raise SystemExit("README has no assets/cozy_coding_*.gif reference to update")
+          readme.write_text(new)
+          print(f"Barcelona hour {h}: {name}")
+          PY
+      - name: Replace history with a single commit if it changed
+        run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan fresh
+          git add -A
+          git commit -m "Profile README"
+          git push --force origin fresh:main
